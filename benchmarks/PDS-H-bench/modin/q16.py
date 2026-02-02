@@ -1,0 +1,36 @@
+import modin.pandas as pd
+
+part = pd.read_csv(f'{DATA_ROOT}/PDS-H_S{SCALE}/part.csv')
+supplier = pd.read_csv(f'{DATA_ROOT}/PDS-H_S{SCALE}/supplier.csv')
+partsupp = pd.read_csv(f'{DATA_ROOT}/PDS-H_S{SCALE}/partsupp.csv')
+
+part_filtered = part[
+        (part["P_BRAND"] != "Brand#45")
+        & (~part["P_TYPE"].str.contains("^MEDIUM POLISHED"))
+        & part["P_SIZE"].isin([49, 14, 23, 45, 19, 3, 36, 9])
+]
+part_filtered = part_filtered.loc[:, ["P_PARTKEY", "P_BRAND", "P_TYPE", "P_SIZE"]]
+partsupp_filtered = partsupp.loc[:, ["PS_PARTKEY", "PS_SUPPKEY"]]
+total = part_filtered.merge(
+    partsupp_filtered, left_on="P_PARTKEY", right_on="PS_PARTKEY", how="inner"
+)
+total = total.loc[:, ["P_BRAND", "P_TYPE", "P_SIZE", "PS_SUPPKEY"]]
+supplier_filtered = supplier[
+    supplier["S_COMMENT"].str.contains(r"Customer(\S|\s)*Complaints")
+]
+supplier_filtered = supplier_filtered.loc[:, ["S_SUPPKEY"]].drop_duplicates()
+
+total = total.merge(
+    supplier_filtered, left_on="PS_SUPPKEY", right_on="S_SUPPKEY", how="left"
+)
+total = total[total["S_SUPPKEY"].isna()]
+total = total.loc[:, ["P_BRAND", "P_TYPE", "P_SIZE", "PS_SUPPKEY"]]
+total = total.groupby(["P_BRAND", "P_TYPE", "P_SIZE"], as_index=False, sort=False)[
+    "PS_SUPPKEY"
+].nunique()
+total.columns = ["P_BRAND", "P_TYPE", "P_SIZE", "SUPPLIER_CNT"]
+total = total.sort_values(
+    by=["SUPPLIER_CNT", "P_BRAND", "P_TYPE", "P_SIZE"],
+    ascending=[False, True, True, True],
+)
+print(total)
